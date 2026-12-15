@@ -1,0 +1,13 @@
+[package]
+"entry" = "src/main.luau"
+"name" = "rixcal"
+"version" = "0.1.0"
+"description" = "A lightweight and easy to use backup tool for windows"
+"repository" = "https://github.com/MINTILER-DEV/rixcal"
+
+[dependencies]
+"pretty" = "*"
+"xtcli" = "*"
+"xtglob" = "*"
+[scripts]
+"start" = "luauxtx src/main.luau"

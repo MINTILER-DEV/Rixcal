@@ -1,0 +1,35 @@
+lock_version = 2
+roots = "{\"pretty\":\"*\",\"xtcli\":\"*\",\"xtglob\":\"*\"}"
+
+[packages."pretty"]
+name = "pretty"
+version = "0.1.0"
+source = "git+https://github.com/MINTILER-DEV/pretty"
+revision = "ccbc9e3da347c5c8dd52c861ee16c1ca262cc17b"
+integrity = "1a7d8b840affced464d9a55599564399ec384cf56efe49c70440026c362fc4c7"
+entry = "src/main.luau"
+registry = "https://raw.githubusercontent.com/LuauXTX/xtpkg-registry/main"
+requirements = "{}"
+dependencies = "{}"
+
+[packages."xtcli"]
+name = "xtcli"
+version = "0.1.0"
+source = "git+https://github.com/LuauXTX/xtcli"
+revision = "96947c0c4960f9c869d41648b92c764bbd7f4aaf"
+integrity = "79d4c5ad14f11cb1a245e8f42666bf427a228469f0e976d9790f9cfeca48bff3"
+entry = "src/main.luau"
+registry = "https://raw.githubusercontent.com/LuauXTX/xtpkg-registry/main"
+requirements = "{}"
+dependencies = "{}"
+
+[packages."xtglob"]
+name = "xtglob"
+version = "0.1.0"
+source = "git+https://github.com/LuauXTX/xtglob"
+revision = "f0e04f0e89741b080f58b18a32df8938c4d928f0"
+integrity = "ecfa9e2c8114ab50e6f17c0624ec8ce8201b365793863f9456c8d6e32c7be351"
+entry = "init.luau"
+registry = "https://raw.githubusercontent.com/LuauXTX/xtpkg-registry/main"
+requirements = "{}"
+dependencies = "{}"
