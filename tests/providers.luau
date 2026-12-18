@@ -14,6 +14,9 @@ local outside = paths.join(root, "other")
 local input = paths.join(outside, "existing.txt")
 local output = paths.join(root, "restore", "file.bin")
 local powershell = assert(process.getenv("SystemRoot")) .. "/System32/WindowsPowerShell/v1.0/powershell.exe"
+-- Only the test fixture needs an external process for a real Windows
+-- junction, streaming reference hashes and an unassigned drive letter.
+local fixtureExec = process.exec
 local failures = 0
 
 local function rejects(callback: () -> ...any, fragment: string?)
@@ -26,7 +29,7 @@ local function rejects(callback: () -> ...any, fragment: string?)
 end
 
 local function shell(script: string, env: {[string]: string}): string
-    local result = process.exec(powershell, {
+    local result = fixtureExec(powershell, {
         "-NoProfile", "-NonInteractive", "-Command", "$ErrorActionPreference = 'Stop'; " .. script,
     }, { env = env })
     assert(result.code == 0, result.stderr)
@@ -45,6 +48,8 @@ local function checkLinks()
     rejects(function() storage.mkdir(destination, "branch/escape/new") end, "reparse point")
     rejects(function() storage.exists(destination, "branch/escape/existing.txt") end, "reparse point")
     rejects(function() storage.list(destination, "branch") end, "reparse point")
+    rejects(function() storage.read(destination, "branch/escape/existing.txt") end, "reparse point")
+    rejects(function() storage.write(destination, "branch/escape/new.json", "{}") end, "reparse point")
     rejects(function() storage.upload(destination, "branch/escape/new.txt", input) end, "reparse point")
     rejects(function() storage.download(destination, "branch/escape/existing.txt", root .. "/leak") end, "reparse point")
     rejects(function() storage.remove(destination, "branch/escape/existing.txt") end, "reparse point")
@@ -53,10 +58,8 @@ local function checkLinks()
     fs.rename(outside, root .. "/moved"):await()
     rejects(function() storage.exists(destination, "branch/escape") end, "reparse point")
     fs.rename(root .. "/moved", outside):await()
-    shell([=[
-        if (!([IO.File]::GetAttributes($env:LINK) -band [IO.FileAttributes]::ReparsePoint)) { throw 'Expected junction' }
-        [IO.Directory]::Delete($env:LINK, $false)
-    ]=], env)
+    assert(fs.lstat(junction):await().isReparsePoint)
+    fs.remove(junction):await()
     storage.remove(destination, "branch")
 
     local link = paths.join(destination.path, "link.txt")
@@ -65,11 +68,9 @@ local function checkLinks()
         rejects(function() storage.download(destination, "link.txt", root .. "/leak") end, "reparse point")
         rejects(function() storage.upload(destination, "alias.txt", link) end, "reparse point")
         rejects(function() storage.remove(destination, "link.txt") end, "reparse point")
-        shell([=[
-            if (!([IO.File]::GetAttributes($env:LINK) -band [IO.FileAttributes]::ReparsePoint)) { throw 'Expected link' }
-            [IO.File]::Delete($env:LINK)
-        ]=], { LINK = link })
-    elseif tostring(issue):find("os error 1314", 1, true) then
+        assert(fs.lstat(link):await().isSymlink)
+        fs.remove(link):await()
+    elseif type(issue) == "table" and issue.osCode == 1314 then
         print("File symlink checks skipped (Windows symlink privilege unavailable)")
     else
         error(tostring(issue))
@@ -110,6 +111,66 @@ local function checkTransfers()
     assert(not ok and tostring(reason):find("simulated device failure", 1, true), tostring(reason))
     assert(#fs.readDir(restore):await() == 0)
     storage.remove(destination, "raced")
+end
+
+local function checkNativeIO()
+    local mutable = fs :: any
+    local stat = fs.stat
+    mutable.stat = function()
+        return Promise.reject({code = "EACCES", message = "restricted"})
+    end
+    local status = storage.status(destination)
+    mutable.stat = stat
+    assert(status == "Access denied")
+
+    local manifest = "資料/nested/manifest.json"
+    local data = '{"name":"résumé 🌲"}'
+    storage.write(destination, manifest, data)
+    assert(storage.read(destination, [[資料\nested\manifest.json]]) == data)
+    rejects(function() storage.write(destination, manifest, "bad") end, "already exists")
+    assert(storage.read(destination, manifest) == data)
+    rejects(function() storage.read(destination, "missing.json") end, "does not exist")
+    rejects(function() storage.write(destination, "../outside", "") end, "traversal")
+    rejects(function() storage.read(destination, "../outside") end, "traversal")
+    storage.remove(destination, "資料", true)
+
+    -- Force a collision after validation and before publication. Neither
+    -- the test probe nor a manifest write may replace or clean up the winner.
+    local write = fs.write
+    local winner = ""
+    mutable.write = function(name: string, contents: string, options: fs.WriteOptions)
+        assert(options.overwrite == false and options.atomic == true)
+        winner = name
+        fs.writeSync(name, "winner")
+        return write(name, contents, options)
+    end
+    rejects(function() storage.test(destination) end, "write the test file")
+    assert(fs.read(winner):await() == "winner")
+    fs.remove(winner):await()
+    winner = ""
+    rejects(function() storage.write(destination, "raced.json", data) end)
+    mutable.write = write
+    assert(fs.read(winner):await() == "winner")
+    storage.remove(destination, "raced.json")
+    assert(#fs.readDir(destination.path):await() == 0)
+
+    -- A metadata listing should never request individual child stats.
+    storage.mkdir(destination, "batch")
+    local batch = paths.join(destination.path, "batch")
+    for i = 1, 100 do fs.writeSync(paths.join(batch, tostring(i)), "abc") end
+    local lstat = fs.lstat
+    mutable.stat = function(name: string)
+        assert(name == destination.path or name == batch, "Unexpected child stat")
+        return stat(name)
+    end
+    mutable.lstat = function(name: string)
+        assert(name == destination.path or name == batch, "Unexpected child lstat")
+        return lstat(name)
+    end
+    local entries = storage.list(destination, "batch")
+    mutable.stat, mutable.lstat = stat, lstat
+    assert(#entries == 100 and entries[1].name == "1" and entries[1].size == 3)
+    storage.remove(destination, "batch", true)
 end
 
 local function checks()
@@ -189,6 +250,7 @@ local function checks()
 
     checkTransfers()
     checkLinks()
+    checkNativeIO()
 
     fs.rename(destination.path, root .. "/offline"):await()
     assert(storage.status(destination) == "Missing")
@@ -217,7 +279,12 @@ local function checks()
 end
 
 fs.mkdir(root, false):await()
+local runtime = process :: any
+local spawn = process.spawn
+runtime.exec = function() error("Provider launched a subprocess") end
+runtime.spawn = runtime.exec
 local ok, reason = pcall(checks)
+runtime.exec, runtime.spawn = fixtureExec, spawn
 if not ok then error("Fixture retained at " .. root .. "\n" .. tostring(reason), 0) end
 fs.remove(root, true):await()
 print(string.format("Provider operations passed, including %d rejection checks", failures))

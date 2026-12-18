@@ -106,10 +106,10 @@ local function listSources(args: cli.Values)
     elseif args.json then
         print(json.encode(sources))
     else
-        print(string.format("%-20s %-45s %s", "NAME", "PATH", "STATUS"))
+        print(string.format("%-20s %-55s %s", "NAME", "PATH", "STATUS"))
         for name, source in pairs(sources) do
             local status = if fs.exists(source.path) then "Ready" else "Missing"
-            print(string.format("%-20s %-45s %s", name, source.path, status))
+            print(string.format("%-20s %-55s %s", name, source.path, status))
         end
     end
 end

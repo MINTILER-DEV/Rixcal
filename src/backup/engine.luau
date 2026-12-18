@@ -29,7 +29,7 @@ function engine.backup(sourceName, sourceData, destData, format)
     end
 
     local providerMod = require(modulePath) :: types.Provider
-    local status = providerMod.status(destData)
+    local status, msg = providerMod.status(destData)
     if status == "Ready" then
         local files = scanner.scan(sourceData.path, sourceData.excludes)
         

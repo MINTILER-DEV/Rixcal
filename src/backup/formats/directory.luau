@@ -1,4 +1,5 @@
 local uuid = require("@luauxtx/crypto/uuid")
+local manifest = require("../manifest")
 local types = require("../../providers/types")
 local os = require("@luauxtx/system/os")
 local path = require("@luauxtx/system/path")
@@ -26,6 +27,16 @@ function directory.backup(sourceName, files, destData, providerMod: types.Provid
     end
 
     local duration = os.time() - t
+
+    manifest.write(destData, snapPath, providerMod, {
+        snapshotId = snapshotId,
+        source = sourceName,
+        format = "directory",
+        createdAt = os.time(),
+        fileCount = filesCopied,
+        totalBytes = bytesCopied,
+        duration = duration
+    })
 
     return {
         snapshotId = snapshotId,

@@ -6,10 +6,11 @@ local registerConfig = require("./commands/config")
 local registerSources = require("./commands/sources")
 local registerDestinations = require("./commands/destinations")
 local registerBackup = require("./commands/backup")
+local registerSnapshots = require("./commands/snapshots")
 
 local app = cli.new({
     name = "rixcal",
-    version = "0.1.0",
+    version = "0.2.0",
     description = "Automated backup manager",
 })
 
@@ -17,6 +18,7 @@ registerSources(app)
 registerConfig(app)
 registerDestinations(app)
 registerBackup(app)
+registerSnapshots(app)
 
 app:before(initialize)
 

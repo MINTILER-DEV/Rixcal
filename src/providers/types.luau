@@ -17,6 +17,8 @@ export type Provider = {
     exists: (destination: Destination, relativePath: string) -> boolean,
     list: (destination: Destination, relativePath: string) -> {Entry},
     remove: (destination: Destination, relativePath: string, recursive: boolean?) -> (),
+    write: (destination: Destination, relativePath: string, contents: string) -> (),
+    read: (destination: Destination, relativePath: string) -> string,
 }
 
 return {}
